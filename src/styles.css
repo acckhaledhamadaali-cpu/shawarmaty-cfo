@@ -163,3 +163,19 @@ tbody tr:hover { background: var(--bg-subtle); }
 @media (max-width: 1100px) { .sidebar { width: 220px; }.page-content { padding-inline: 22px; }.topbar { padding-inline: 22px; }.kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }.content-grid { grid-template-columns: 1fr; }.data-panel { min-height: auto; } }
 @media (max-width: 720px) { .sidebar { display: none; }.topbar { height: 58px; padding: 0 14px; }.breadcrumb span:first-child, .breadcrumb .crumb-sep { display: none; }.search-box { display: none; }.top-actions { gap: 4px; }.page-content { padding: 22px 13px 18px; }.page-heading { align-items: flex-start; flex-direction: column; gap: 14px; }.page-heading h1 { font-size: 19px; }.heading-tools { width: 100%; }.period-select { flex: 1; }.export-button { justify-content: center; }.notice-bar { align-items: flex-start; }.notice-bar div:nth-child(2) span { line-height: 1.6; }.demo-tag { display: none !important; }.kpi-grid { gap: 9px; }.kpi-card { min-height: 116px; padding: 12px; }.kpi-value { font-size: 18px; }.kpi-foot { font-size: 8px; }.content-grid { gap: 10px; }.performance-panel, .data-panel { padding: 14px 12px; }.bottom-grid { grid-template-columns: 1fr; gap: 9px; }.ledger-panel { padding-inline: 12px; }.table-wrap table { min-width: 760px; }.page-footer { gap: 10px; flex-wrap: wrap; }.mobile-menu { display: grid; position: fixed; bottom: 16px; inset-inline-end: 15px; width: 43px; height: 43px; place-items: center; border: 0; border-radius: 50%; background: var(--sidebar); color: white; box-shadow: 0 3px 12px rgba(0,0,0,.18); } }
 @media print { .sidebar, .topbar, .heading-tools, .mobile-menu { display: none !important; }.page-content { max-width: none; padding: 0; }.app-shell { background: white; }.panel, .kpi-card { break-inside: avoid; } }
+
+
+/* Live-data states: no placeholder chart or journal values. */
+.status-dot.good { background: #37836c; margin-top: 4px; }
+.notice-success { background: var(--success-soft); border-color: var(--success); }
+.notice-success .notice-icon, .notice-success strong { color: var(--success); }
+.notice-success div:nth-child(2) span { color: var(--text-secondary); }
+.source-label { color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 3px; padding: 4px 7px; font: 600 9px Inter, sans-serif; }
+.empty-state { min-height: 205px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: var(--text-muted); text-align: center; }
+.empty-state svg { color: var(--border-strong); }
+.empty-state strong { color: var(--text-secondary); font-size: 11px; }
+.empty-state span { max-width: 300px; font-size: 9px; line-height: 1.7; }
+.empty-table { min-height: 86px; display: grid; place-items: center; border-top: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 10px; }
+.state-good { color: var(--success); }
+.state-good i { background: var(--success); }
+.warning-text { color: var(--warning) !important; }
