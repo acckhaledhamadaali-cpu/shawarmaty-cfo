@@ -11,10 +11,10 @@ type Theme = 'light' | 'dark';
 type Overview = {
   status: 'ok' | 'partial' | 'not_configured' | 'error';
   source: string;
-  period: { from: string; to: string };
+  period: { from: string; to: string; actual_to?: string };
   currency: string;
   totals?: { revenue: number; expenses: number; net_result: number; cash_and_banks: number | null };
-  quality?: { fetched_lines: number; truncated: boolean; unclassified_lines: number; draft_moves_excluded: boolean };
+  quality?: { fetched_lines: number; truncated: boolean; unclassified_lines: number; future_dated_lines?: number; draft_moves_excluded: boolean };
   recent_entries?: Array<{ id: number; date: string; reference: string; account: string; description: string; debit: number; credit: number }>;
   message?: string;
 };
@@ -40,7 +40,7 @@ const copy = {
     sourceReady: 'تم الاتصال بمصدر البيانات', sourceMissing: 'إعدادات الاتصال غير مكتملة',
     partial: 'تم الوصول إلى حد القراءة؛ تم إخفاء الإجماليات غير المكتملة.',
     loadError: 'تعذر تحميل البيانات المحاسبية', dataQuality: 'جودة البيانات',
-    fetched: 'سطور محاسبية مقروءة', unclassified: 'سطور غير مصنفة', truncated: 'النتائج تجاوزت حد القراءة',
+    fetched: 'سطور محاسبية مقروءة', unclassified: 'سطور غير مصنفة', futureDated: 'قيود بتاريخ مستقبلي مستبعدة', truncated: 'النتائج تجاوزت حد القراءة',
     currentPeriod: 'الفترة الحالية', year: 'السنة', print: 'طباعة الملخص',
     cashUnavailable: 'تعذر تحديد أرصدة النقدية', balance: 'الأرصدة حسب دليل الحسابات',
   },
@@ -65,7 +65,7 @@ const copy = {
     sourceReady: 'Connected to data source', sourceMissing: 'Connection settings are incomplete',
     partial: 'The read limit was reached; incomplete totals have been suppressed.',
     loadError: 'Unable to load accounting data', dataQuality: 'Data quality',
-    fetched: 'Journal lines read', unclassified: 'Unclassified lines', truncated: 'Read limit exceeded',
+    fetched: 'Journal lines read', unclassified: 'Unclassified lines', futureDated: 'Future-dated entries excluded', truncated: 'Read limit exceeded',
     currentPeriod: 'Current period', year: 'Year', print: 'Print summary',
     cashUnavailable: 'Unable to determine cash balances', balance: 'Balances by chart of accounts',
   },
@@ -102,6 +102,7 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setOverview(null);
     setError('');
     fetch(`/api/financial/overview?from=${from}&to=${to}`, { signal: controller.signal })
       .then(async response => {
@@ -176,7 +177,7 @@ export default function App() {
             <div className="panel-header"><div><h2>{t.connect}</h2><p>{isAr ? 'حالة مصدر البيانات المحاسبية' : 'Accounting data source status'}</p></div><ShieldCheck size={19} className="muted-icon" /></div>
             <div className="source-row"><div className="source-symbol"><Building2 size={17} /></div><div className="source-text"><strong>Odoo ERP</strong><span>{t.readOnly}</span></div><span className={`source-state ${overview?.status === 'ok' ? 'state-good' : ''}`}><i />{overview?.status === 'ok' ? (isAr ? 'متصل' : 'Connected') : (isAr ? 'غير متصل' : 'Offline')}</span></div>
             <div className="source-details"><div><span>{isAr ? 'الفترة' : 'Period'}</span><strong>{from} — {to}</strong></div><div><span>{isAr ? 'العملة' : 'Currency'}</span><strong>{overview?.currency || 'SAR'}</strong></div></div>
-            <div className="data-quality"><div className="quality-head"><strong>{t.dataQuality}</strong><span>{overview?.quality ? overview.quality.fetched_lines : '—'}</span></div><p>{overview?.quality ? `${t.fetched}: ${overview.quality.fetched_lines} · ${t.unclassified}: ${overview.quality.unclassified_lines}` : t.waiting}</p>{overview?.quality?.truncated && <p className="warning-text">{t.truncated}</p>}</div>
+            <div className="data-quality"><div className="quality-head"><strong>{t.dataQuality}</strong><span>{overview?.quality ? overview.quality.fetched_lines : '—'}</span></div><p>{overview?.quality ? `${t.fetched}: ${overview.quality.fetched_lines} · ${t.unclassified}: ${overview.quality.unclassified_lines} · ${t.futureDated}: ${overview.quality.future_dated_lines ?? 0}` : t.waiting}</p>{overview?.quality?.truncated && <p className="warning-text">{t.truncated}</p>}</div>
             <div className="secure-note"><CheckCircle2 size={15} />{t.readOnly} · {t.secure}</div>
           </article>
         </section>
