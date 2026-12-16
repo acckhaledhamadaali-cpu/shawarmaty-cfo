@@ -15,6 +15,7 @@ type Overview = {
   currency: string;
   totals?: { revenue: number; expenses: number; net_result: number; cash_and_banks: number | null };
   quality?: { fetched_lines: number; truncated: boolean; unclassified_lines: number; draft_moves_excluded: boolean };
+  recent_entries?: Array<{ id: number; date: string; reference: string; account: string; description: string; debit: number; credit: number }>;
   message?: string;
 };
 const copy = {
@@ -26,7 +27,7 @@ const copy = {
     settings: 'الإعدادات', period: 'الفترة المالية', welcome: 'مرحباً بك',
     headline: 'الصورة المالية للمنشأة', subhead: 'ملخص مالي مبني على بيانات Odoo الفعلية بعد التحقق منها.',
     revenue: 'الإيرادات', expenses: 'المصروفات', net: 'صافي النتيجة', cash: 'النقدية والبنوك',
-    waiting: 'بانتظار البيانات', noValue: 'لا توجد بيانات معتمدة', compared: 'مقارنة بالفترة السابقة',
+    waiting: 'بانتظار البيانات', noValue: 'لا توجد بيانات معتمدة', compared: 'إجمالي الفترة المحددة',
     trend: 'اتجاه الأداء المالي', trendSub: 'سيظهر الرسم بعد اكتمال تحميل البيانات الفعلية.',
     recent: 'أحدث الحركات المحاسبية', viewAll: 'عرض دفتر الأستاذ',
     date: 'التاريخ', reference: 'المرجع', account: 'الحساب', description: 'البيان',
@@ -51,7 +52,7 @@ const copy = {
     settings: 'Settings', period: 'Financial period', welcome: 'Welcome back',
     headline: 'Financial position at a glance', subhead: 'Financial summary based on validated live Odoo data.',
     revenue: 'Revenue', expenses: 'Expenses', net: 'Net result', cash: 'Cash & banks',
-    waiting: 'Awaiting data', noValue: 'No validated data', compared: 'Compared with prior period',
+    waiting: 'Awaiting data', noValue: 'No validated data', compared: 'Selected period total',
     trend: 'Financial performance trend', trendSub: 'The chart will appear after actual data is available.',
     recent: 'Recent journal activity', viewAll: 'Open general ledger',
     date: 'Date', reference: 'Reference', account: 'Account', description: 'Description',
@@ -181,7 +182,15 @@ export default function App() {
         </section>
         <section className="panel ledger-panel">
           <div className="panel-header ledger-heading"><div><h2>{t.recent}</h2><p>{t.balance}</p></div><button className="text-action" onClick={() => setActive('ledger')}>{t.viewAll}<span>←</span></button></div>
-          <div className="empty-table">{loading ? (isAr ? 'جارٍ التحميل...' : 'Loading...') : t.noTransactions}</div>
+          <div className="table-wrap"><table>
+            <thead><tr><th>{t.date}</th><th>{t.reference}</th><th>{t.account}</th><th>{t.description}</th><th className="num">{t.debit}</th><th className="num">{t.credit}</th><th>{t.status}</th></tr></thead>
+            <tbody>{(overview?.recent_entries || []).map(entry => <tr key={entry.id}>
+              <td className="date-cell">{entry.date}</td><td className="ref-cell">{entry.reference}</td><td className="account-cell">{entry.account}</td><td>{entry.description}</td>
+              <td className="num amount">{money(entry.debit, lang)}</td><td className="num amount">{money(entry.credit, lang)}</td>
+              <td><span className="posted-badge"><i />{t.posted}</span></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!loading && !(overview?.recent_entries?.length) && <div className="empty-table">{t.noTransactions}</div>}
         </section>
         <section className="bottom-grid">
           <div className="panel bottom-card"><div className="bottom-icon"><Activity size={18} /></div><div><h3>{t.analysis}</h3><p>{isAr ? 'لن يتم احتساب النسب قبل اعتماد القوائم المالية.' : 'Ratios will be calculated only after statements are validated.'}</p></div></div>
