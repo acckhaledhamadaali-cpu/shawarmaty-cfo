@@ -34,7 +34,7 @@ async function rpc<T>(url: string, service: string, method: string, args: unknow
   return { data: payload.result, cookie: session ? `session_id=${session}` : cookie };
 }
 async function execute<T>(base: string, db: string, uid: number, key: string, model: string, method: string, args: unknown[], cookie: string) {
-  const result = await rpc<T>(`${base}/web/dataset/call_kw/${model}/${method}`, 'object', 'execute_kw',
+  const result = await rpc<T>(`${base}/jsonrpc`, 'object', 'execute_kw',
     [db, uid, key, model, method, args[0] ?? [], args[1] ?? {}], cookie);
   return result.data;
 }
@@ -96,16 +96,22 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       else if (!type) unclassified++;
     }
 
-    const cashResult = await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
-      [['date', '<=', to], ['parent_state', '=', 'posted']],
-      ['id', 'date', 'balance', 'account_id'], cookie);
+    const cashResult = cashAccountIds.size ? await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
+      [['date', '<=', to], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
+      ['id', 'date', 'balance', 'account_id'], cookie) : { rows: [] as MoveLine[], truncated: false };
     let cash: number | null = 0;
     const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
-    if (!accounts.length || !cashAccountIds.size || cashResult.truncated) cash = null;
+    if (!accounts.length || !cashAccountIds.size || cashResult.truncated || periodResult.truncated) cash = null;
     else for (const line of cashResult.rows) {
       const accountId = Array.isArray(line.account_id) ? line.account_id[0] : 0;
       if (cashAccountIds.has(accountId)) cash += Number(line.balance || 0);
     }
+
+    if (periodResult.truncated) return json({
+      status: 'partial', source: 'odoo', period: { from, to }, currency: 'SAR',
+      quality: { fetched_lines: periodResult.rows.length, truncated: true, unclassified_lines: unclassified, draft_moves_excluded: true, cash_balance_complete: false },
+      message: 'The journal line read limit was reached. Totals are suppressed to avoid presenting partial figures as final.',
+    });
 
     return json({
       status: 'ok',
