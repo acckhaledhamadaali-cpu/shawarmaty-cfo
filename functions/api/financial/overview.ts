@@ -111,7 +111,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       [[], { fields: ['id', 'code', 'name', 'account_type'], limit: 10000, order: 'code asc' }]);
     const accountTypes = new Map(accounts.map(account => [account.id, account.account_type || '']));
     const periodResult = await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
-      [['date', '>=', from], ['date', '<=', to], ['parent_state', '=', 'posted']],
+      [['date', '>=', from], ['date', '<=', actualTo], ['parent_state', '=', 'posted']],
       ['id', 'date', 'debit', 'credit', 'balance', 'account_id']);
 
     let revenue = 0;
@@ -126,12 +126,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     const recentEntries = await execute<MoveLine[]>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line', 'search_read',
-      [[['date', '>=', from], ['date', '<=', to], ['parent_state', '=', 'posted']],
+      [[['date', '>=', from], ['date', '<=', actualTo], ['parent_state', '=', 'posted']],
         { fields: ['id', 'date', 'debit', 'credit', 'account_id', 'move_id', 'name'], limit: 8, order: 'date desc, id desc' }]);
 
     const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
     const cashResult = cashAccountIds.size ? await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
-      [['date', '<=', to], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
+      [['date', '<=', actualTo], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
       ['id', 'date', 'balance', 'account_id']) : { rows: [] as MoveLine[], truncated: false };
     let cash: number | null = 0;
     if (!accounts.length || !cashAccountIds.size || cashResult.truncated || periodResult.truncated) cash = null;
@@ -140,8 +140,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       if (cashAccountIds.has(accountId)) cash += Number(line.balance || 0);
     }
 
+    const futureDatedLines = to > today ? await execute<number>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line', 'search_count',
+      [[['date', '>', today], ['date', '<=', to], ['date', '>=', from], ['parent_state', '=', 'posted']]]) : 0;
+
     if (periodResult.truncated) return json({
-      status: 'partial', source: 'odoo', period: { from, to }, currency: 'SAR',
+      status: 'partial', source: 'odoo', period: { from, to, actual_to: actualTo }, currency: 'SAR',
       quality: { fetched_lines: periodResult.rows.length, truncated: true, unclassified_lines: unclassified, draft_moves_excluded: true, cash_balance_complete: false },
       message: 'The journal line read limit was reached. Totals are suppressed to avoid presenting partial figures as final.',
     });
@@ -149,7 +152,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return json({
       status: 'ok',
       source: 'odoo',
-      period: { from, to },
+      period: { from, to, actual_to: actualTo },
       currency: 'SAR',
       totals: { revenue, expenses, net_result: revenue - expenses, cash_and_banks: cash },
       recent_entries: recentEntries.map(line => ({
@@ -165,6 +168,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         fetched_lines: periodResult.rows.length,
         truncated: periodResult.truncated || cashResult.truncated,
         unclassified_lines: unclassified,
+        future_dated_lines: futureDatedLines,
         draft_moves_excluded: true,
         cash_balance_complete: cash !== null,
       },
