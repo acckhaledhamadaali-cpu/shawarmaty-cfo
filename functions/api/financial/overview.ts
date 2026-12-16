@@ -11,6 +11,8 @@ type Account = { id: number; code?: string; name?: string; account_type?: string
 type MoveLine = {
   id: number; date: string; debit: number; credit: number; balance: number;
   account_id: [number, string] | false;
+  move_id?: [number, string] | false;
+  name?: string;
 };
 const PAGE_SIZE = 1000;
 const MAX_LINES = 10000;
@@ -123,6 +125,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       else if (!type) unclassified++;
     }
 
+    const recentEntries = await execute<MoveLine[]>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line', 'search_read',
+      [[['date', '>=', from], ['date', '<=', to], ['parent_state', '=', 'posted']],
+        { fields: ['id', 'date', 'debit', 'credit', 'account_id', 'move_id', 'name'], limit: 8, order: 'date desc, id desc' }]);
+
     const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
     const cashResult = cashAccountIds.size ? await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
       [['date', '<=', to], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
@@ -146,6 +152,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       period: { from, to },
       currency: 'SAR',
       totals: { revenue, expenses, net_result: revenue - expenses, cash_and_banks: cash },
+      recent_entries: recentEntries.map(line => ({
+        id: line.id,
+        date: line.date,
+        reference: Array.isArray(line.move_id) ? line.move_id[1] : `MOVE/${line.id}`,
+        account: Array.isArray(line.account_id) ? line.account_id[1] : 'Unknown account',
+        description: line.name || '',
+        debit: Number(line.debit || 0),
+        credit: Number(line.credit || 0),
+      })),
       quality: {
         fetched_lines: periodResult.rows.length,
         truncated: periodResult.truncated || cashResult.truncated,
