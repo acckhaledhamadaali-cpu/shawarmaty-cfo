@@ -14,13 +14,15 @@ npm install
 npm run dev
 npm run typecheck
 npm run build
+npm run deploy # بعد ضبط Cloudflare API token وAccount ID
 ```
 
 ## إعداد Cloudflare Pages
 - Build command: `npm run build`
 - Build output directory: `dist`
 - Framework preset: Vite
-- Functions directory: `functions`
+- Pages Functions directory: `functions`
+- إذا كان إعداد المشروع يطلب Deploy command، استخدم `npm run deploy` (لا تستخدم `npx wrangler deploy`؛ فهذا أمر Workers وليس Pages).
 
 ## إعدادات Odoo والحماية
 أضف هذه القيم في Cloudflare Pages > Settings > Variables and Secrets:
