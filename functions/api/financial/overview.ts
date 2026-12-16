@@ -19,31 +19,28 @@ function json(data: unknown, status = 200) {
 function validDate(value: string | null): value is string {
   return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 }
-async function rpc<T>(url: string, service: string, method: string, args: unknown[], cookie?: string): Promise<{ data: T; cookie?: string }> {
-  const response = await fetch(url, {
+async function rpc<T>(base: string, service: string, method: string, args: unknown[]): Promise<T> {
+  const response = await fetch(`${base}/jsonrpc`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { service, method, args }, id: Date.now() }),
   });
-  const setCookie = response.headers.get('set-cookie') || '';
-  const session = setCookie.match(/(?:^|,\s*)session_id=([^;]+)/i)?.[1];
   const payload = await response.json() as RpcResult<T>;
   if (!response.ok || payload.error || payload.result === undefined) {
     throw new Error(payload.error?.data?.message || payload.error?.message || `Odoo RPC failed (${response.status})`);
   }
-  return { data: payload.result, cookie: session ? `session_id=${session}` : cookie };
+  return payload.result;
 }
-async function execute<T>(base: string, db: string, uid: number, key: string, model: string, method: string, args: unknown[], cookie: string) {
-  const result = await rpc<T>(`${base}/jsonrpc`, 'object', 'execute_kw',
-    [db, uid, key, model, method, args[0] ?? [], args[1] ?? {}], cookie);
-  return result.data;
+async function execute<T>(base: string, db: string, uid: number, key: string, model: string, method: string, args: unknown[]) {
+  return rpc<T>(base, 'object', 'execute_kw',
+    [db, uid, key, model, method, args[0] ?? [], args[1] ?? {}]);
 }
-async function readAll<T>(base: string, db: string, uid: number, key: string, model: string, domain: unknown[], fields: string[], cookie: string) {
+async function readAll<T>(base: string, db: string, uid: number, key: string, model: string, domain: unknown[], fields: string[]) {
   const all: T[] = [];
   let offset = 0;
   while (offset < MAX_LINES) {
     const batch = await execute<T[]>(base, db, uid, key, model, 'search_read',
-      [domain, { fields, limit: PAGE_SIZE, offset, order: 'id asc' }], cookie);
+      [domain, { fields, limit: PAGE_SIZE, offset, order: 'id asc' }]);
     all.push(...batch);
     if (batch.length < PAGE_SIZE) return { rows: all, truncated: false };
     offset += batch.length;
@@ -64,26 +61,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
   const base = ODOO_URL.replace(/\/+$/, '');
   try {
-    const authResponse = await fetch(`${base}/web/session/authenticate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: ODOO_DB, login: ODOO_USERNAME, password: ODOO_API_KEY }, id: 1 }),
-    });
-    const auth = await authResponse.json() as { result?: { uid?: number }; error?: { data?: { message?: string }; message?: string } };
-    const cookieHeader = authResponse.headers.get('set-cookie') || '';
-    const sessionId = cookieHeader.match(/(?:^|,\s*)session_id=([^;]+)/i)?.[1];
-    if (!authResponse.ok || !auth.result?.uid || !sessionId) {
-      throw new Error(auth.error?.data?.message || auth.error?.message || 'Odoo authentication failed. Verify API key, database and user access.');
-    }
-    const uid = auth.result.uid;
-    const cookie = `session_id=${sessionId}`;
+    const uid = await rpc<number>(base, 'common', 'authenticate', [ODOO_DB, ODOO_USERNAME, ODOO_API_KEY, {}]);
+    if (!uid) throw new Error('Odoo authentication failed. Verify API key, database and user access.');
 
     const accounts = await execute<Account[]>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.account', 'search_read',
-      [[], { fields: ['id', 'code', 'name', 'account_type'], limit: 10000, order: 'code asc' }], cookie);
+      [[], { fields: ['id', 'code', 'name', 'account_type'], limit: 10000, order: 'code asc' }]);
     const accountTypes = new Map(accounts.map(account => [account.id, account.account_type || '']));
     const periodResult = await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
       [['date', '>=', from], ['date', '<=', to], ['parent_state', '=', 'posted']],
-      ['id', 'date', 'debit', 'credit', 'balance', 'account_id'], cookie);
+      ['id', 'date', 'debit', 'credit', 'balance', 'account_id']);
 
     let revenue = 0;
     let expenses = 0;
