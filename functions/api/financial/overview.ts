@@ -3,6 +3,8 @@ type Env = {
   ODOO_DB?: string;
   ODOO_USERNAME?: string;
   ODOO_API_KEY?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
 };
 type RpcResult<T> = { result?: T; error?: { data?: { message?: string }; message?: string } };
 type Account = { id: number; code?: string; name?: string; account_type?: string };
@@ -18,6 +20,39 @@ function json(data: unknown, status = 200) {
 }
 function validDate(value: string | null): value is string {
   return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+}
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+async function requireCloudflareAccess(request: Request, teamDomain: string, audience: string) {
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as { kid?: string; alg?: string };
+    const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1]))) as {
+      aud?: string | string[]; exp?: number; nbf?: number; iss?: string;
+    };
+    if (header.alg !== 'RS256' || !header.kid || !claims.exp || claims.exp <= Date.now() / 1000) return false;
+    if (claims.nbf && claims.nbf > Date.now() / 1000) return false;
+    if (claims.iss !== `https://${teamDomain}`) return false;
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!audiences.includes(audience)) return false;
+    const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
+    if (!response.ok) return false;
+    const certs = await response.json() as { keys?: JsonWebKey[] };
+    const jwk = certs.keys?.find(key => (key as JsonWebKey & { kid?: string }).kid === header.kid);
+    if (!jwk) return false;
+    const publicKey = await crypto.subtle.importKey('jwk', jwk, {
+      name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256',
+    }, false, ['verify']);
+    return crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, decodeBase64Url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  } catch {
+    return false;
+  }
 }
 async function rpc<T>(base: string, service: string, method: string, args: unknown[]): Promise<T> {
   const response = await fetch(`${base}/jsonrpc`, {
@@ -55,7 +90,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!validDate(from) || !validDate(to) || from > to) {
     return json({ status: 'error', message: 'Invalid date range. Use YYYY-MM-DD.' }, 400);
   }
-  const { ODOO_URL, ODOO_DB, ODOO_USERNAME, ODOO_API_KEY } = env;
+  const { ODOO_URL, ODOO_DB, ODOO_USERNAME, ODOO_API_KEY, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD } = env;
+  if (!CF_ACCESS_TEAM_DOMAIN || !CF_ACCESS_AUD) {
+    return json({ status: 'not_protected', source: 'odoo', message: 'Cloudflare Access must protect this application before financial data can be served.' }, 503);
+  }
+  if (!await requireCloudflareAccess(request, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD)) {
+    return json({ status: 'unauthorized', source: 'odoo', message: 'A valid Cloudflare Access session is required.' }, 401);
+  }
   if (!ODOO_URL || !ODOO_DB || !ODOO_USERNAME || !ODOO_API_KEY) {
     return json({ status: 'not_configured', source: 'odoo', message: 'ODOO_URL, ODOO_DB, ODOO_USERNAME and ODOO_API_KEY must be configured as server secrets.' }, 503);
   }
