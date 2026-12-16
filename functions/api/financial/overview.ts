@@ -96,11 +96,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       else if (!type) unclassified++;
     }
 
+    const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
     const cashResult = cashAccountIds.size ? await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
       [['date', '<=', to], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
       ['id', 'date', 'balance', 'account_id'], cookie) : { rows: [] as MoveLine[], truncated: false };
     let cash: number | null = 0;
-    const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
     if (!accounts.length || !cashAccountIds.size || cashResult.truncated || periodResult.truncated) cash = null;
     else for (const line of cashResult.rows) {
       const accountId = Array.isArray(line.account_id) ? line.account_id[0] : 0;
