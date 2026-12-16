@@ -85,7 +85,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const cashAccountIds = new Set(accounts.filter(account => account.account_type === 'asset_cash').map(account => account.id));
     const cashResult = cashAccountIds.size ? await readAll<MoveLine>(base, ODOO_DB, uid, ODOO_API_KEY, 'account.move.line',
       [['date', '<=', to], ['parent_state', '=', 'posted'], ['account_id', 'in', [...cashAccountIds]]],
-      ['id', 'date', 'balance', 'account_id'], cookie) : { rows: [] as MoveLine[], truncated: false };
+      ['id', 'date', 'balance', 'account_id']) : { rows: [] as MoveLine[], truncated: false };
     let cash: number | null = 0;
     if (!accounts.length || !cashAccountIds.size || cashResult.truncated || periodResult.truncated) cash = null;
     else for (const line of cashResult.rows) {
