@@ -103,6 +103,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return json({ status: 'not_configured', source: 'odoo', message: 'ODOO_URL, ODOO_DB, ODOO_USERNAME and ODOO_API_KEY must be configured as server secrets.' }, 503);
   }
   const base = ODOO_URL.replace(/\/+$/, '');
+  const today = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const actualTo = to < today ? to : today;
   try {
     const uid = await rpc<number>(base, 'common', 'authenticate', [ODOO_DB, ODOO_USERNAME, ODOO_API_KEY, {}]);
     if (!uid) throw new Error('Odoo authentication failed. Verify API key, database and user access.');
