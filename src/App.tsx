@@ -9,7 +9,7 @@ import {
 type Language = 'ar' | 'en';
 type Theme = 'light' | 'dark';
 type Overview = {
-  status: 'ok' | 'not_configured' | 'error';
+  status: 'ok' | 'partial' | 'not_configured' | 'error';
   source: string;
   period: { from: string; to: string };
   currency: string;
@@ -36,7 +36,7 @@ const copy = {
     branches: 'الفروع', noOps: 'بيانات نقاط البيع والمخزون والمشتريات غير متاحة بصلاحيات الاتصال الحالية.',
     notifications: 'التنبيهات', search: 'بحث في القوائم والتقارير...', month: 'الفترة المحددة',
     noTransactions: 'لا توجد حركات محاسبية لعرضها ضمن الفترة المحددة.',
-    sourceReady: 'تم الاتصال بمصدر البيانات', sourceMissing: 'إعدادات الاتصال غير مكتملة',
+    sourceReady: 'تم الاتصال بمصدر البيانات', sourceMissing: 'إعدادات الاتصال غير مكتملة',\n    partial: 'تم الوصول إلى حد القراءة؛ تم إخفاء الإجماليات غير المكتملة.',
     loadError: 'تعذر تحميل البيانات المحاسبية', dataQuality: 'جودة البيانات',
     fetched: 'سطور محاسبية مقروءة', unclassified: 'سطور غير مصنفة', truncated: 'النتائج تجاوزت حد القراءة',
     currentPeriod: 'الفترة الحالية', year: 'السنة', print: 'طباعة الملخص',
@@ -60,7 +60,7 @@ const copy = {
     branches: 'Branches', noOps: 'POS, inventory and purchase data are not available with current access.',
     notifications: 'Notifications', search: 'Search reports and accounts...', month: 'Selected period',
     noTransactions: 'No journal entries are available for the selected period.',
-    sourceReady: 'Connected to data source', sourceMissing: 'Connection settings are incomplete',
+    sourceReady: 'Connected to data source', sourceMissing: 'Connection settings are incomplete',\n    partial: 'The read limit was reached; incomplete totals have been suppressed.',
     loadError: 'Unable to load accounting data', dataQuality: 'Data quality',
     fetched: 'Journal lines read', unclassified: 'Unclassified lines', truncated: 'Read limit exceeded',
     currentPeriod: 'Current period', year: 'Year', print: 'Print summary',
@@ -118,7 +118,7 @@ export default function App() {
     { label: t.net, value: totals ? money(totals.net_result, lang) : '—', icon: Gauge },
     { label: t.cash, value: totals?.cash_and_banks != null ? money(totals.cash_and_banks, lang) : '—', icon: Wallet },
   ];
-  const message = error || (overview?.status === 'not_configured' ? t.sourceMissing : overview?.status === 'error' ? overview.message : '');
+  const message = error || (overview?.status === 'not_configured' ? t.sourceMissing : overview?.status === 'error' ? overview.message : overview?.status === 'partial' ? t.partial : '');
 
   return <div className={`app-shell ${theme}`} dir={isAr ? 'rtl' : 'ltr'} lang={lang}>
     <aside className="sidebar">
