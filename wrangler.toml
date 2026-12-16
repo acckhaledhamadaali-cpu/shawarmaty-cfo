@@ -1,0 +1,6 @@
+name = "shawarmaty-cfo"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-16"
+
+[vars]
+APP_ENV = "production"
